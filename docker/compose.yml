@@ -1,0 +1,70 @@
+services:
+  php:
+    image: ${COMPOSE_PROJECT_NAME:-myapp}_php:${PHP_SERVER}-${PHP_BUILD_TARGET:-dev}
+    build:
+      dockerfile: docker/php/${PHP_SERVER}.Dockerfile
+      context: ../
+      args:
+        UID: ${UID:-1000}
+        GID: ${GID:-1000}
+        TIMEZONE: ${APP_TIMEZONE:-Asia/Dhaka}
+      secrets:
+        - composer_auth
+      target: ${PHP_BUILD_TARGET:-dev}
+    restart: no
+    env_file:
+      - .envs/php-ini.env
+    networks:
+      common-net:
+        aliases:
+          - ${COMPOSE_PROJECT_NAME:-myapp}_php
+    deploy:
+      resources:
+        limits:
+          cpus: '${PHP_CPU_LIMIT:-1.0}'
+          memory: ${PHP_MEMORY_LIMIT:-2G}
+    volumes:
+      - composer-cache:/home/appuser/.composer/cache
+      - ${COMPOSER_AUTH_JSON_PATH:-~/.config/composer/auth.json}:/home/appuser/.composer/auth.json
+
+  php-cli:
+    image: ${COMPOSE_PROJECT_NAME:-myapp}_php:${PHP_SERVER}-${PHP_BUILD_TARGET:-dev}
+    restart: no
+    env_file:
+      - .envs/php-ini.env
+      - .envs/php-cli.env
+    networks:
+      - common-net
+    command: ["php", "-v"]
+    healthcheck:
+      test: ["CMD", "echo", "1"]
+      interval: 5m
+      timeout: 30s
+      retries: 5
+      start_period: 1m
+    deploy:
+      resources:
+        limits:
+          cpus: '${PHP_CLI_CPU_LIMIT:-1.0}'
+          memory: ${PHP_CLI_MEMORY_LIMIT:-2G}
+    volumes:
+      - composer-cache:/home/appuser/.composer/cache
+      - ${COMPOSER_AUTH_JSON_PATH:-~/.config/composer/auth.json}:/home/appuser/.composer/auth.json
+
+secrets:
+  composer_auth:
+    file: ${COMPOSER_AUTH_JSON_PATH:-~/.config/composer/auth.json}
+
+networks:
+  default:
+    driver: bridge
+  common-net:
+    external: true
+
+volumes:
+  composer-cache:
+    driver: local
+    driver_opts:
+      type: none
+      device: ${COMPOSER_CACHE_PATH:-~/.cache/composer}
+      o: bind
